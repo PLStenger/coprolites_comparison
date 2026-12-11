@@ -10,13 +10,23 @@
 
 #set -euo pipefail
 
+#conda create -n multimap -c conda-forge -c bioconda \
+#  bwa samtools flash seqkit seqtk bbmap python=3.11
+
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate multimap
+
+for t in bwa samtools flash seqkit seqtk bbduk.sh python3 awk; do
+  command -v $t >/dev/null || { echo "OUTIL MANQUANT: $t" >&2; exit 1; }
+done
+
 FASTP_DIR=/home/plstenge/coprolites_comparison/06_fastp
 OUT=/home/plstenge/coprolites_comparison/10_multimap
+GENOMES_DIR=/home/plstenge/genomes
 SAMPLES="cop408 cop410 cop412 cop414 cop417"
-
-mkdir -p $OUT/{flash,merged,dedup,reads,hits}; cd $OUT
 THREADS=${SLURM_CPUS_PER_TASK:-16}
 MIN_LEN=50; MIN_ID=90; MIN_COV=80
+[ -d "$GENOMES_DIR" ] || { echo "GENOMES_DIR introuvable" >&2; exit 1; }
 # genomes supplementaires (fasta bwa-indexe), format "Nom|chemin|groupe"
 EXTRA_GENOMES=(
  "Aegilops_comosa|/storage/groups/gdec/shared/aegilops_comosa/pi551049/AeComosa_PI551049_v1.genome.fa|plant"
@@ -26,7 +36,7 @@ EXCLUDE="Conger_conger Gobiusculus_flavescens Melanogrammus_aeglefinus Corynebac
 ###################################
 # conda activate <env avec fastp flash2/flash seqkit bbmap bwa samtools python3>
 
-mkdir -p $OUT/{clean,merged,dedup,reads,hits} ; cd $OUT
+mkdir -p $OUT/{flash,merged,dedup,reads,hits}; cd $OUT
 
 # ---- 0. Liste des genomes -> genomes.tsv (nom, fasta, groupe)
 : > genomes.tsv
@@ -43,6 +53,9 @@ for g in "${EXTRA_GENOMES[@]}"; do IFS='|' read n p c <<< "$g"; echo -e "$n\t$p\
 while IFS=$'\t' read sp fa grp; do
   [ -f "$fa.bwt" ] || { echo "indexation $sp"; bwa index "$fa"; }
 done < genomes.tsv
+
+[ -s genomes.tsv ] || { echo "genomes.tsv vide" >&2; exit 1; }
+wc -l genomes.tsv
 
 # ---- 1. Pretraitement par echantillon
 for S in $SAMPLES; do
